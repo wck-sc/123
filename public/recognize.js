@@ -1,7 +1,7 @@
 import { rect, valid, signed, bounds, project, dist, clamp } from './geometry.js'
 // Binary wall mask -> collinear spans -> close narrow gaps -> connected free space.
 // All measurements stay in the original image coordinate system until calibration.
-export function tracePlan(rgba, w, h) {
+export function tracePlan(rgba, w, h, { relaxed = false, bridge = 0.31 } = {}) {
   const N = w * h,
     k = Math.max(w, h),
     dark = new Uint8Array(N),
@@ -10,19 +10,44 @@ export function tracePlan(rgba, w, h) {
     marks = []
   for (let j = 0; j < N; j++) {
     let i = j * 4
-    dark[j] = rgba[i + 3] > 146 && rgba[i] * 0.3 + rgba[i + 1] * 0.59 + rgba[i + 2] * 0.11 < 116 ? 1 : 0
+    dark[j] =
+      rgba[i + 3] > 146 && rgba[i] * 0.3 + rgba[i + 1] * 0.59 + rgba[i + 2] * 0.11 < (relaxed ? 165 : 116)
+        ? 1
+        : 0
   }
   // Require a dark core (filter light annotations, thin swing arcs and dimension lines).
   for (let y = 1; y < h - 1; y++)
     for (let x = 1; x < w - 1; x++) {
       const i = y * w + x
-      if (dark[i] && dark[i - 1] + dark[i + 1] + dark[i - w] + dark[i + w] >= (k > 500 ? 4 : 3)) mask[i] = 1
+      if (
+        dark[i] &&
+        dark[i - 1] + dark[i + 1] + dark[i - w] + dark[i + w] >= (relaxed ? 3 : k > 500 ? 4 : 3)
+      )
+        mask[i] = 1
     }
   function runs(horizontal) {
     const W = horizontal ? w : h,
       H = horizontal ? h : w,
       u = horizontal ? 1 : w,
       v = horizontal ? w : 1
+    // Two perpendicular room corners facing each other are usually an open
+    // passage, even when their separate walls happen to align.
+    function corner(x, y, dir) {
+      const depth = Math.max(8, Math.ceil(k * 0.025)),
+        offset = Math.ceil(k * 0.012)
+      for (let i = 0; i <= offset; i++)
+        for (const dy of [-1, 1]) {
+          let a = x + i * dir
+          if (a < 0 || a >= W || y + dy * depth < 0 || y + dy * depth >= H) continue
+          if (
+            [depth, Math.round(depth * 0.8), Math.round(depth * 0.62)].every(
+              (d) => mask[a * u + (y + dy * d) * v],
+            )
+          )
+            return true
+        }
+      return false
+    }
     for (let j = 0; j < H; j++) {
       let first = -1,
         end = -1
@@ -31,8 +56,15 @@ export function tracePlan(rgba, w, h) {
           if (first < 0) first = a
           continue
         }
-        if (first >= 0 && a - first > Math.max(7, k * 0.03)) {
-          if (end >= 0 && first - end < k * 0.114) {
+        if (first >= 0 && a - first > Math.max(7, k * (relaxed ? 0.022 : 0.03))) {
+          // Only connect an opening between two real collinear runs. Keep the gap as a
+          // door or window for 3D. The seal exists solely for free-space segmentation.
+          if (
+            end >= 0 &&
+            first - end < k * bridge &&
+            (first - end < k * 0.115 ||
+              (end > k * 0.04 && W - first > k * 0.04 && !(corner(end - 1, j, -1) && corner(first, j, 1))))
+          ) {
             if (first - end > k * 0.035)
               marks.push({ horizontal, coord: j, along: (first + end) / 2, width: first - end })
             first = end
@@ -84,7 +116,7 @@ export function tracePlan(rgba, w, h) {
       const i = queue[start++],
         x = i % w
       if (!x || x === w - 1 || i < w || i >= N - w) out = true
-      for (let j of [i - 1, i + 1, i - w, i + w])
+      for (let j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
         if (j >= 0 && j < N && !ids[j] && !outline[j]) {
           ids[j] = id
           queue[end++] = j
@@ -152,7 +184,16 @@ export function tracePlan(rgba, w, h) {
       )
     )
       continue
-    openings.push({ type: 'door', p, w: clamp(m.width * scale, 0.55, 1.55), raw: m.width })
+    const shared =
+      rooms.filter((r) =>
+        r.points.some((a, i) => project(p, a, r.points[(i + 1) % r.points.length]).distance < k * 0.024),
+      ).length > 1
+    openings.push({
+      type: !shared && m.width > k * 0.114 ? 'window' : 'door',
+      p,
+      w: clamp(m.width * scale, 0.55, 5.4),
+      raw: m.width,
+    })
   }
   return {
     rooms: rooms.map((r, i) => ({ ...r, name: '房间' + (i + 1) })),

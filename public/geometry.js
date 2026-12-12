@@ -236,8 +236,6 @@ export const sizes = {
   浴霸: [600, 300, 150],
   智能马桶: [400, 700, 500],
   电动晾衣架: [1500, 420, 120],
-  微波炉: [490, 400, 300],
-  其他家电: [550, 480, 690],
 }
 export function footprint(x, z, w, d, angle) {
   const c = Math.cos(angle),
@@ -281,9 +279,12 @@ export function place(room, item, blocked, height) {
       油烟机: 1.47,
       热水器: 1.65,
       燃气灶: 0.84,
-      微波炉: 0.92,
     }[item.category] ?? 0
   if (y < 0 || h + y > height) return null
+  if (item.category === '电动晾衣架') return ceilingSpot(room, w, d, h, height, blocked, item)
+  const access =
+    item.access ?? (item.category === '冰箱' ? 0.45 : /洗衣机|洗烘套装/.test(item.category) ? 0.39 : 0)
+  const pref = { back: [0, 1], left: [1, 0], right: [-1, 0], front: [0, -1] }[item.prefer]
   let dir = { back: [0, 1], left: [1, 0], right: [-1, 0], front: [0, -1] }[item.placement]
   let candidates = []
   for (let side of room.sides) {
@@ -305,7 +306,7 @@ export function place(room, item, blocked, height) {
         )
       )
         continue
-      let pad = wall.thickness / 2 + d / 2 + 0.035,
+      let pad = wall.thickness / 2 + (item.inset ?? d / 2) + 0.035,
         x = a[0] + ux * m + nx * pad,
         z = a[1] + uz * m + nz * pad
       const poly = footprint(x, z, w, d, angle)
@@ -314,6 +315,15 @@ export function place(room, item, blocked, height) {
         blocked.some((v) => v.hi > y + 0.001 && v.lo < y + h - 0.001 && intersects(poly, v.poly))
       )
         continue
+      if (access) {
+        const ext = access,
+          front = footprint(x + (nx * (d + ext)) / 2, z + (nz * (d + ext)) / 2, w * 0.86, ext, angle)
+        if (
+          !fits(room, front, 0.001) ||
+          blocked.some((v) => !v.door && v.hi > y && v.lo < y + h && intersects(front, v.poly))
+        )
+          continue
+      }
       candidates.push({
         x,
         z,
@@ -326,10 +336,58 @@ export function place(room, item, blocked, height) {
         lo: y,
         hi: y + h,
         side,
-        score: Math.abs(t - goal) + (dir ? 0 : (1 - nz) * 0.19),
+        score:
+          Math.abs(t - goal) +
+          (dir ? 0 : pref ? (1 - nx * pref[0] - nz * pref[1]) * 0.48 + (1 - nz) * 0.025 : (1 - nz) * 0.19) +
+          (item.sideWall ? (Math.abs(nz) > 0.7 ? 1.2 : Math.max(0, 1.9 - (room.b - z)) * 1.5) : 0) +
+          (item.target ? Math.hypot(x - item.target[0], z - item.target[1]) * 0.38 : 0) +
+          (item.category === '挂式空调' && wall.names.length > 1 ? 0.2 : 0),
         percent: Math.round(100 * (ux < -0.1 || uz < -0.1 ? 1 - t : t)),
       })
     }
   }
-  return candidates.sort((a, b) => a.score - b.score)[0] || null
+  candidates.sort((a, b) => a.score - b.score)
+  return item.collect ? candidates : candidates[0] || null
+}
+
+// Unlike wall-mounted equipment the clothes dryer runs along the clear ceiling span.
+function ceilingSpot(r, w, d, h, height, blocked, item) {
+  const y = height - h - 0.02,
+    theta = r.w >= r.d ? 0 : Math.PI / 2
+  for (const angle of [theta, theta + Math.PI / 2]) {
+    const centers = []
+    for (let i = 1; i < 12; i++)
+      for (let j = 1; j < 12; j++) {
+        const x = r.l + (r.w * i) / 12,
+          z = r.t + (r.d * j) / 12
+        const along = (Math.abs(Math.sin(angle)) > 0.5 ? j : i) / 12
+        centers.push({
+          x,
+          z,
+          score:
+            Math.abs(along - (item.offset ?? 50) / 100) +
+            0.25 * Math.hypot(x - r.center[0], z - r.center[1]),
+        })
+      }
+    for (let { x, z } of centers.sort((a, b) => a.score - b.score)) {
+      const poly = footprint(x, z, w, d, angle)
+      if (!fits(r, poly) || blocked.some((o) => !o.door && o.hi > y - 0.48 && intersects(o.poly, poly)))
+        continue
+      return {
+        x,
+        z,
+        w,
+        d,
+        h,
+        y,
+        lo: y - 0.48,
+        hi: y + h,
+        angle,
+        poly,
+        percent: item.offset ?? 50,
+        side: { nx: 0, nz: 0 },
+      }
+    }
+  }
+  return null
 }

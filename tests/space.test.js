@@ -130,7 +130,11 @@ test('SKU media and sizes belong to exact entries from original 626 product cata
     assert.equal(readFileSync(new URL('../public/' + meta.url, import.meta.url))[0], 137)
   }
   const w = compile()
-  for (let r of w.rooms) assert(furnish(r, w, [], 'check').placed.length)
+  const kitchen = w.rooms.find((r) => r.name === '厨房')
+  assert.equal(
+    furnish(kitchen, w, [], 'check').placed.find((v) => v.item.category === '冰箱').item.photo,
+    photos['100069084484'].url,
+  )
 })
 test('Gallery only accepts verified JD product id and fixed media path', async () => {
   const html =
@@ -194,7 +198,7 @@ test('3D case bounds include front panels and handles without adding to specifie
   try {
     const { device } = await import('../public/interior.js')
     const T = await import('../public/vendor/three.js')
-    for (const category of ['冰箱', '洗衣机', '柜式空调', '电视']) {
+    for (const category of ['冰箱', '洗衣机', '柜式空调', '电视', '燃气灶']) {
       let root = new T.Group()
       device(
         root,

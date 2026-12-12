@@ -2,6 +2,8 @@ import * as T from './vendor/three.js'
 import { V, group, floor, wallGroup, shade, batch, dispose, ceiling } from './draw.js'
 import { furnish, device } from './interior.js'
 import { compile, clamp, inside, project, sample } from './geometry.js'
+import { kind } from './rooms.js'
+import { planWhole } from './planner.js'
 import { paintSoftware } from './software.js'
 
 export class Studio {
@@ -18,6 +20,7 @@ export class Studio {
     this.mode = 'home'
     this.view = 'orbit'
     this.items = []
+    this.options = {}
     this.ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 350)
     this.persp = new T.PerspectiveCamera(76, 1, 0.022, 120)
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, preserveDrawingBuffer: true })
@@ -52,6 +55,8 @@ export class Studio {
     this.world = compile(plan || sample)
     this.active = '全屋'
     this.reset()
+    const tv = this.placed.find((v) => v.item.category === '电视' && kind(v.item.room) === '客厅')
+    if (tv?.side.nx > 0.8) this.phi = 0.38
   }
   selectRoom(name, face) {
     this.active = name
@@ -75,7 +80,9 @@ export class Studio {
     const list = this.items
       .filter((i) => i !== item && !(i.category === item.category && i.room === r.name))
       .concat(item)
-    return furnish(r, this.world, list, 'check').placed.find((v) => v.item === item)
+    return planWhole(this.world, list, this.options)
+      .get(r.name)
+      .placed.find((v) => v.item === item)
   }
   resize() {
     let w = this.canvas.clientWidth,
@@ -84,7 +91,7 @@ export class Studio {
     this.W = w
     this.H = h
     if (this.renderer) {
-      this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+      this.renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio, 1.25), 2))
       this.renderer.setSize(w, h, false)
     } else {
       let k = Math.min(1.35, 1250 / Math.max(w, h))
@@ -94,8 +101,16 @@ export class Studio {
     this.dirty()
   }
   reset(face) {
-    this.phi = face != null ? face - 0.23 : this.room ? -0.24 : -0.38
-    this.pitch = this.room ? 0.6 : 0.844
+    if (face == null && this.room) {
+      const list = this.arranged?.get(this.room.name)?.placed || []
+      const main = list.find((v) => ['冰箱', '电视', '挂式空调', '洗衣机'].includes(v.item.category))
+      if (main) face = main.angle
+    }
+    this.phi = face != null ? face - 0.28 : this.room ? -0.24 : -0.38
+    if (this.room && kind(this.active) === '阳台' && !this.items.some((i) => i.room === this.active)) {
+      this.phi = (this.room.w > this.room.d ? 0 : Math.PI / 2) - 0.54
+    }
+    this.pitch = this.room ? 0.65 : 0.844
     this.zoom = 1
     this.tx = 0
     this.tz = 0
@@ -103,7 +118,7 @@ export class Studio {
     this.walkPitch = -0.17
     ;[this.cx, this.cz] = (
       this.room ||
-      this.world.rooms.find((r) => /客厅/.test(r.name)) ||
+      this.world.rooms.find((r) => kind(r.name) === '客厅') ||
       this.world.rooms[0]
     ).center
     this.rebuild()
@@ -117,6 +132,11 @@ export class Studio {
     this.targets = []
     this.placed = []
     this.failed = []
+    this.arranged = planWhole(p, this.items, this.options)
+    this.missing = []
+    for (const [name, s] of this.arranged)
+      for (const cat of s.missing) this.missing.push(name + ' · ' + cat)
+
     let spread = Math.max(a.w, a.d, 3.5)
     this.sun.target.position.set(a.x, 0, a.z)
     this.sun.position.set(a.x - 12, 23, a.z + 9)
@@ -133,15 +153,14 @@ export class Studio {
     for (let r of p.rooms) {
       let show = !this.room || r === this.room
       if (!show) {
-        if (this.items.some((i) => i.room === r.name))
-          this.failed.push(...furnish(r, p, this.items, 'check').fail)
+        if (this.items.some((i) => i.room === r.name)) this.failed.push(...this.arranged.get(r.name).fail)
         continue
       }
       const part = group(root)
       floor(part, r, this.mode)
       if (this.view === 'inside') ceiling(part, r, p.height)
       shade(part, r.x, r.z, r.w * 1.33, r.d * 1.34, 0.89, -0.321)
-      let { placed, fail } = furnish(r, p, this.items, this.mode, part)
+      let { placed, fail } = furnish(r, p, this.items, this.mode, part, this.arranged.get(r.name))
       this.failed.push(...fail)
       this.placed.push(...placed)
       if (this.mode !== 'structure')
@@ -159,7 +178,7 @@ export class Studio {
           if (this.room || this.mode === 'devices')
             this.targets.push({
               title: v.item.category,
-              point: V(v.x, v.y + v.h + (this.room ? 0.19 : 0), v.z),
+              point: V(v.x, v.y + v.h * 0.88, v.z),
               item: v.item,
               active: !v.demo,
             })
@@ -216,7 +235,11 @@ export class Studio {
                 ? 0.285
                 : Math.min(p.height, this.room ? p.height : 2.38)
               : 1.36
-      if (this.mode === 'devices' && this.view === 'orbit') h = ext && dot > 0.16 ? 0.21 : 0.66
+      if (this.mode === 'devices' && this.view === 'orbit') h = ext && dot > 0.16 ? 0.25 : ext ? 1.65 : 0.92
+      if (this.mode !== 'structure' && this.view === 'orbit' && dot < 0.04) {
+        const hung = this.placed.filter((v) => v.side.wall === w && v.y > 0)
+        if (hung.length) h = Math.min(p.height, Math.max(h, ...hung.map((v) => v.y + v.h + 0.095)))
+      }
       if (part.height === h) continue
       if (part.group) dispose(part.group)
       part.height = h
@@ -231,6 +254,11 @@ export class Studio {
       let b = document.createElement('button')
       b.className = 'pin' + (t.active ? ' chosen' : '')
       b.textContent = t.title
+      if (t.item) {
+        b.dataset.appliance = t.item.category
+        b.dataset.room = t.item.room
+        b.classList.add('devicePin')
+      }
       b.title = t.item ? '查看' + t.title : '进入' + t.title
       b.onclick = () => (t.item ? this.onDevice(t.item) : this.onRoom(t.roomName || t.title))
       this.layer.append(b)
@@ -316,13 +344,28 @@ export class Studio {
         y < 50 ||
         y > this.H - 50
       if (b.hidden) continue
-      let width = b.offsetWidth
-      for (
-        let i = 0;
-        i < 4 && occupied.some((q) => Math.abs(q.y - y) < 32 && Math.abs(q.x - x) < (q.w + width) / 2 + 4);
-        i++
-      )
-        y -= 33
+      const width = b.offsetWidth,
+        anchorX = x,
+        anchorY = y
+      x = clamp(x, width / 2 + 4, this.W - width / 2 - 4)
+      const start = y - (t.item ? 19 : 0),
+        floor = t.item && this.W <= 800 ? 119 : 68
+      const candidates = [0, -32, 39, -64, 71, -96, 103, -128, 135].map((dy) => start + dy)
+      y =
+        candidates.find(
+          (v) =>
+            v > floor &&
+            v < this.H - 54 &&
+            !occupied.some((q) => Math.abs(q.y - v) < 31 && Math.abs(q.x - x) < (q.w + width) / 2 + 3),
+        ) ?? clamp(start, floor, this.H - 54)
+      if (t.item) {
+        const dx = anchorX - x,
+          dy = anchorY - y + b.offsetHeight * 0.2
+        b.style.setProperty('--ax', dx + 'px')
+        b.style.setProperty('--ay', dy + 'px')
+        b.style.setProperty('--distance', Math.hypot(dx, dy) + 'px')
+        b.style.setProperty('--angle', Math.atan2(dy, dx) + 'rad')
+      }
       occupied.push({ x, y, w: width })
       b.style.left = x + 'px'
       b.style.top = y + 'px'

@@ -1,3 +1,4 @@
+import { kind, hasLiving, suggestLiving, mergeLiving } from './rooms.js'
 import { labelRooms } from './labels.js'
 import { compile, dist, project, inside, roomCenter, clamp, valid } from './geometry.js'
 import { tracePlan, fromVision } from './recognize.js'
@@ -23,9 +24,12 @@ export function setupEditor({ $, api, resizeImage, toast, applyLayout }) {
     version = 0,
     ruler = [],
     pending = false,
-    original
+    localDraft,
+    drawAsLiving = false,
+    enhanced = false
   const toolBtns = [...document.querySelectorAll('[data-tool]')]
   function setTool(t) {
+    drawAsLiving = false
     tool = t
     drawing = []
     drag = null
@@ -112,7 +116,7 @@ export function setupEditor({ $, api, resizeImage, toast, applyLayout }) {
       let row = document.createElement('div'),
         b = document.createElement('button'),
         x = document.createElement('button')
-      b.textContent = r.name
+      b.textContent = r.name + (r.inferred ? ' · 待核对' : '')
       b.classList.toggle('active', i === active)
       b.onclick = () => {
         active = i
@@ -136,8 +140,72 @@ export function setupEditor({ $, api, resizeImage, toast, applyLayout }) {
     $('scaleState').textContent = plan.calibrated
       ? '标尺已设置 · ' + (plan.scale * 1000).toFixed(2) + ' mm / 像素'
       : '尚未校准，暂按最长边约 11.8 米估算。'
+    const missing = !hasLiving(plan),
+      uncertain = plan.rooms.find((r) => r.inferred && kind(r.name) === '客厅')
+    $('livingCheck').hidden = (!missing && !uncertain) || plan.noLiving === true
+    $('livingHint').textContent = uncertain
+      ? '推测有客厅，请对照原图确认所选区域。'
+      : '未找到客厅。点选原图中已有的分区，或沿墙线补画客厅。'
+    $('assignLiving').disabled = !plan.rooms[active]
+    $('assignLiving').textContent =
+      uncertain && uncertain === plan.rooms[active] ? '确认客厅' : '将选区设为客厅'
+    const unknown = plan.rooms.filter((r) => kind(r.name) === '未命名')
+    $('nextUnnamed').hidden = !unknown.length
+    $('nextUnnamed').textContent = '标注下一间 · 剩 ' + unknown.length + ' 间'
+    $('roomCheck').textContent = unknown.length
+      ? '点编号房间，再选用途。未命名的房间只建墙，暂不放家电。'
+      : '共 ' + plan.rooms.length + ' 个分区 · ' + (missing ? '无客厅标记' : '已包含客厅')
+    $('roomQuick').replaceChildren()
+    if (plan.rooms[active])
+      for (let name of ['客厅', '主卧', '次卧', '厨房', '卫生间', '阳台', '儿童房', '书房', '餐厅']) {
+        let b = document.createElement('button')
+        b.textContent = name
+        b.classList.toggle('active', plan.rooms[active].name === name)
+        b.onclick = () => rename(name)
+        $('roomQuick').append(b)
+      }
     $('build').disabled = !plan.rooms.length || pending
     paint()
+  }
+  function rename(name) {
+    if (!plan.rooms[active]) return
+    snapshot()
+    if (kind(name) === '客厅') {
+      plan.noLiving = false
+      for (let [i, r] of plan.rooms.entries())
+        if (r.inferred && kind(r.name) === '客厅' && i !== active) {
+          r.name = r.previous || '房间' + (i + 1)
+          r.inferred = false
+        }
+    }
+    Object.assign(plan.rooms[active], { name, inferred: false })
+    setTool('edit')
+    refresh()
+  }
+  $('nextUnnamed').onclick = () => {
+    const indices = plan.rooms.map((r, i) => (kind(r.name) === '未命名' ? i : -1)).filter((i) => i >= 0)
+    if (!indices.length) return
+    active = indices.find((i) => i > active) ?? indices[0]
+    setTool('edit')
+    refresh()
+    canvas.scrollIntoView({ block: 'nearest' })
+  }
+  $('assignLiving').onclick = () => rename('客厅')
+  $('drawLiving').onclick = () => {
+    setTool('draw')
+    drawAsLiving = true
+    $('editHint').textContent = '请沿客厅边界点角，再点起点闭合。'
+    canvas.scrollIntoView({ block: 'nearest' })
+  }
+  $('skipLiving').onclick = () => {
+    snapshot()
+    for (let [i, r] of plan.rooms.entries())
+      if (r.inferred && kind(r.name) === '客厅') {
+        r.name = r.previous || '房间' + (i + 1)
+        r.inferred = false
+      }
+    plan.noLiving = true
+    refresh()
   }
   function snapshot() {
     if (undo.length > 40) undo.shift()
@@ -191,7 +259,18 @@ export function setupEditor({ $, api, resizeImage, toast, applyLayout }) {
       if (drawing.length >= 3 && dist(p, drawing[0]) < tol * 1.7) {
         if (!valid(drawing)) return toast('请检查是否有边线交叉。')
         snapshot()
-        active = plan.rooms.push({ points: drawing, name: '房间' + (plan.rooms.length + 1) }) - 1
+        const asLiving = drawAsLiving
+        active =
+          plan.rooms.push({ points: drawing, name: asLiving ? '客厅' : '房间' + (plan.rooms.length + 1) }) -
+          1
+        if (asLiving) {
+          for (let [i, r] of plan.rooms.entries())
+            if (r.inferred && kind(r.name) === '客厅') {
+              r.name = r.previous || '房间' + (i + 1)
+              r.inferred = false
+            }
+          plan.noLiving = false
+        }
         setTool('edit')
       } else {
         if (drawing.length >= 64) return toast('每个房间最多 64 个顶点。')
@@ -224,6 +303,7 @@ export function setupEditor({ $, api, resizeImage, toast, applyLayout }) {
   $('roomName').oninput = () => {
     let r = plan.rooms[active]
     if (!r) return
+    r.inferred = false
     r.name = $('roomName').value
     $('planRooms').children[active].firstChild.textContent = r.name
     paint()
@@ -272,7 +352,15 @@ export function setupEditor({ $, api, resizeImage, toast, applyLayout }) {
   }
   function setPlan(a) {
     plan = a
-    active = plan.rooms.length ? 0 : -1
+    let guess = suggestLiving(plan)
+    if (guess >= 0) {
+      let r = a.rooms[guess]
+      r.previous = r.name
+      r.name = '客厅'
+      r.inferred = true
+    }
+    active = plan.rooms.findIndex((r) => kind(r.name) === '客厅')
+    if (active < 0 && plan.rooms.length) active = 0
     ruler = []
     $('length').value = ''
     setTool(plan.rooms.length ? 'edit' : 'draw')
@@ -287,7 +375,27 @@ export function setupEditor({ $, api, resizeImage, toast, applyLayout }) {
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
     const { width: w, height: h } = canvas
     const originalPixels = ctx.getImageData(0, 0, w, h).data
-    setPlan(labelRooms(tracePlan(originalPixels, w, h), originalPixels, w, h))
+    const trace = (relaxed) =>
+      labelRooms(
+        tracePlan(originalPixels, w, h, { relaxed, bridge: relaxed ? 0.38 : 0.31 }),
+        originalPixels,
+        w,
+        h,
+      )
+    let result = trace(enhanced)
+    if (!enhanced && !hasLiving(result)) {
+      const second = trace(true)
+      if (!result.rooms.length) result = second
+      else result = mergeLiving(result, second)
+    }
+    localDraft = structuredClone(result)
+    setPlan(result)
+    $('adjustTrace').textContent = enhanced ? '标准墙线识别' : '增强墙线识别'
+  }
+  $('adjustTrace').onclick = () => {
+    snapshot()
+    enhanced = !enhanced
+    auto()
   }
   $('auto').onclick = () => {
     snapshot()
@@ -302,6 +410,7 @@ export function setupEditor({ $, api, resizeImage, toast, applyLayout }) {
       pic.src = url
       await pic.decode()
       if (n !== version) return
+      enhanced = false
       img = pic
       data = url
       undo = []
@@ -311,7 +420,7 @@ export function setupEditor({ $, api, resizeImage, toast, applyLayout }) {
       let scale = Math.min(1, 940 / Math.max(img.width, img.height))
       canvas.width = Math.max(1, Math.round(img.width * scale))
       canvas.height = Math.max(1, Math.round(img.height * scale))
-      canvas.style.width = 'min(100%, ' + (img.width / img.height) * 54 + 'dvh)'
+      canvas.style.width = 'min(100%, ' + (img.width / img.height) * 45 + 'dvh)'
       $('editor').hidden = false
       $('drop').hidden = true
       $('ceil').value = 2700
@@ -330,7 +439,14 @@ export function setupEditor({ $, api, resizeImage, toast, applyLayout }) {
     e.preventDefault()
     open(e.dataTransfer.files[0])
   }
-  $('useExample').onclick = async () => open(await (await fetch('assets/example.png')).blob())
+  for (let button of document.querySelectorAll('[data-example]'))
+    button.onclick = async () => {
+      try {
+        await open(await (await fetch('assets/' + button.dataset.example + '.png')).blob())
+      } catch {
+        toast('无法读取示例图，请重试')
+      }
+    }
   $('consent').onchange = () => {
     $('analyze').disabled = pending || !$('consent').checked
   }
@@ -346,7 +462,7 @@ export function setupEditor({ $, api, resizeImage, toast, applyLayout }) {
       if (token !== version || !$('consent').checked) return
       let result = fromVision(out.layout, canvas.width, canvas.height)
       snapshot()
-      setPlan(result)
+      setPlan(mergeLiving(result, localDraft))
       $('floorNote').textContent = out.notes || '请核对识别分区。'
     } catch (e) {
       if (token === version) $('floorNote').textContent = e.message + '。可继续使用本地分区或手动描图。'
@@ -358,6 +474,10 @@ export function setupEditor({ $, api, resizeImage, toast, applyLayout }) {
   }
   $('build').onclick = () => {
     try {
+      if (!hasLiving(plan) && !plan.noLiving) {
+        $('livingCheck').scrollIntoView({ block: 'center' })
+        throw Error('还没有标出客厅，请先核对，或选择“图中没有客厅”。')
+      }
       if (drawing.length) throw Error('请先闭合正在绘制的房间。')
       if ((tool === 'scale' || ruler.length === 2) && !applyScale())
         throw Error('请点选两个端点并填入实际长度。')
@@ -368,7 +488,8 @@ export function setupEditor({ $, api, resizeImage, toast, applyLayout }) {
       if (Math.max(result.w, result.d) > 70 || Math.min(result.w, result.d) < 0.5)
         throw Error('换算后户型跨度异常，请检查标尺。')
       let copy = structuredClone(plan)
-      applyLayout(copy, data)
+      copy.inferredNames = copy.rooms.filter((r) => r.inferred).map((r) => r.name)
+      applyLayout(copy)
       dlg.close()
       if (result.warnings.length) toast(result.warnings.join('，'))
       $('space').scrollIntoView({ behavior: 'smooth', block: 'nearest' })

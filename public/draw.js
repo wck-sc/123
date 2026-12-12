@@ -200,7 +200,7 @@ export function floor(g, r, mode) {
     mode === 'home'
       ? material(/卫|浴/.test(r.name) ? '#b3c4c6' : '#fff9ef', map)
       : mode === 'devices'
-        ? '#65707a'
+        ? material(map === 'tile' ? '#b4bfbe' : '#dad4c9', map)
         : '#ddd9d2'
   let m = mesh(g, surface, 0, 0, 0, 1, 1, 1, paint)
   m.rotation.x = -Math.PI / 2
@@ -215,7 +215,7 @@ export function wallGroup(parent, w, height, plan) {
   let g = group(parent, x, 0, z, ang),
     t = w.thickness,
     ext = w.names.length === 1
-  let rail = ext && w.names[0] === '阳台'
+  let rail = ext && /阳台|露台|陽台|balcony/i.test(w.names[0])
   const wallColor = ext ? '#f0e8dc' : '#fff6e9'
   function fill(a, b, lo = 0, hi = height) {
     let wid = b - a,

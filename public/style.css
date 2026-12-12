@@ -1525,3 +1525,409 @@ details {
   text-anchor: middle;
   font-weight: 500;
 }
+.traceLinks {
+  display: flex;
+  gap: 6px;
+  margin-top: 9px;
+}
+.traceLinks button {
+  font-size: 12px;
+  gap: 5px;
+  padding: 4px 9px;
+  background: #25282ed9;
+  border: 1px solid #ffffff20;
+  border-radius: 8px;
+  color: #dddfe6;
+}
+.traceLinks button:hover {
+  background: #3c4049;
+}
+.traceLinks .issue {
+  color: #ffce96;
+}
+.traceLinks svg.icon {
+  width: 14px;
+  height: 14px;
+}
+#current {
+  max-width: 230px;
+  overflow: hidden;
+}
+.pin.devicePin {
+  border: 1px solid #ffffff52;
+  background: rgba(41, 38, 37, 0.92);
+  font-size: 12px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 10px;
+}
+.pin.devicePin:hover {
+  background: #9a332e;
+}
+.pin.devicePin:after {
+  background: #ff6d5f;
+  border: 1px solid #ffede4;
+  box-shadow: 0 0 0 3px #b2443738;
+}
+#measures {
+  border-radius: 14px;
+  padding: 12px 14px 4px;
+  background: linear-gradient(135deg, #ffffff09, #ffffff04);
+  border: 1px solid #ffffff14;
+  margin: 12px 18px 0;
+  flex-shrink: 0;
+}
+#measures > div,
+#measures button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  width: 100%;
+  gap: 8px;
+}
+#measures > div {
+  margin: 0 0 6px;
+}
+#measures small {
+  font-size: 11px;
+}
+#measures button {
+  padding: 10px 0;
+  border-radius: 0;
+  color: #dedfe4;
+}
+#measures button:hover {
+  color: white;
+  background: none;
+}
+#measures button + button {
+  border-top: 1px solid var(--edge);
+}
+#measures strong {
+  font-size: 12px;
+  font-weight: 400;
+  color: #b7b9c2;
+  margin-left: auto;
+}
+#measures strong.measured {
+  color: #a2d6bf;
+  font-variant-numeric: tabular-nums;
+}
+#measures button .icon:first-child {
+  color: #ff8b81;
+  width: 16px;
+}
+#measures button .icon:last-child {
+  color: #acadba;
+  width: 14px;
+}
+#measures button:hover .icon:last-child {
+  color: white;
+}
+#livingCheck,
+.notice {
+  padding: 11px 14px;
+  margin: 9px 0;
+  color: #ffcd98;
+  background: #cb823a14;
+  border: 1px solid #ffba721f;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+#livingCheck .bar {
+  margin: 7px 0 0;
+}
+#assignLiving {
+  background: #ffc67822;
+  color: #ffd4ae;
+}
+#roomCheck {
+  font-size: 12px;
+  color: #c2cbcb;
+}
+#floorDialog #planEditor {
+  max-height: 46dvh;
+}
+#floorDialog .dialog-actions {
+  position: sticky;
+  bottom: -24px;
+  padding: 13px 0;
+  background: #212329;
+  z-index: 2;
+  margin: 10px 0 -9px;
+}
+#applianceDialog:has(#productDetail:not([hidden])) {
+  height: auto;
+}
+#testFit {
+  margin-top: 20px;
+  border-top: 1px solid var(--edge);
+  padding-top: 15px;
+}
+#testFit > summary {
+  font-weight: 500;
+  color: #e2e1e9;
+  padding: 4px 0;
+}
+#needButtons {
+  margin: 20px 0;
+}
+#needButtons .primary {
+  margin-left: auto;
+}
+#modelSteps > div:not(.notice) {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 5px 0;
+}
+#modelSteps b {
+  font-size: 13px;
+  white-space: nowrap;
+  color: #ffaca5;
+  min-width: 90px;
+}
+#roomReport {
+  margin-top: 16px;
+}
+#roomReport button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  padding: 11px 10px;
+  background: #ffffff06;
+  margin: 4px 0;
+  white-space: normal;
+  text-align: left;
+}
+#roomReport button:hover {
+  background: #ffffff15;
+}
+#roomReport b {
+  min-width: 65px;
+  color: white;
+}
+#roomReport small {
+  margin-left: auto;
+}
+#roomReport span {
+  margin-right: auto;
+}
+#measures + div.chat-bottom {
+  padding-top: 13px;
+}
+#messages:has(.msg) .suggest,
+#messages:has(.msg) .welcome {
+  display: none;
+}
+#messages .msg:first-of-type {
+  margin-top: 0;
+}
+#chat:has(#context:not([hidden])) .suggest {
+  display: none;
+}
+@media (max-width: 800px) {
+  .traceLinks {
+    margin-top: 5px;
+    gap: 4px;
+  }
+  .traceLinks button {
+    font-size: 10px;
+    padding: 3px 6px;
+  }
+  #current {
+    max-width: 160px;
+  }
+  .pin.devicePin {
+    font-size: 10px;
+    padding: 5px 7px;
+  }
+  #floorDialog .dialog-actions {
+    bottom: -17px;
+  }
+  #floorDialog #planEditor {
+    max-height: 46dvh;
+  }
+  #chat {
+    height: clamp(614px, 80dvh, 727px);
+  }
+}
+@media (max-height: 820px) {
+  #measures {
+    margin-top: 8px;
+    padding: 8px 12px 1px;
+  }
+  #measures button {
+    padding: 6px 0;
+  }
+  #measures > div {
+    margin: 0 0 2px;
+  }
+  .suggest {
+    gap: 6px;
+    margin-top: 14px;
+  }
+  .suggest button {
+    padding: 9px 10px;
+  }
+}
+@media (max-height: 640px) and (min-width: 801px) {
+  #measures {
+    display: none;
+  }
+}
+
+#drop .sampleIntro {
+  text-align: left;
+  margin: 20px 0 10px;
+}
+.examples {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+}
+.examples button,
+.examples #useExample {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 6px;
+  border: 1px solid var(--edge);
+  white-space: normal;
+  margin: 0;
+  font-size: 13px;
+}
+.examples img {
+  width: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  height: 96px;
+  background: white;
+}
+.suggest {
+  margin-top: 17px;
+  gap: 8px;
+}
+.suggest button {
+  padding: 9px 11px;
+}
+@media (max-width: 480px) {
+  .examples button,
+  .examples #useExample {
+    font-size: 11px;
+  }
+  .examples img {
+    height: 60px;
+  }
+}
+@media (max-height: 810px) {
+  .suggest {
+    margin-top: 12px;
+    gap: 6px;
+  }
+  .suggest button {
+    padding: 7px 10px;
+  }
+  .welcome p {
+    line-height: 1.65;
+  }
+}
+@media (max-height: 730px) and (min-width: 801px) {
+  .suggest small {
+    display: none;
+  }
+  .suggest button {
+    padding: 6px 9px;
+  }
+  .suggest {
+    margin-top: 9px;
+  }
+  #messages {
+    padding-top: 12px;
+  }
+}
+
+#nextUnnamed {
+  border-color: var(--edge);
+  color: #ffb9ae;
+  font-size: 12px;
+}
+#chat:has(.msg) #context {
+  flex-shrink: 0;
+}
+#roomQuick {
+  gap: 5px;
+}
+#editor #roomQuick button {
+  padding: 6px 8px;
+}
+@media (max-width: 410px) {
+  #measures strong {
+    font-size: 11px;
+  }
+}
+
+.pin.devicePin:after {
+  bottom: auto;
+  top: calc(50% + var(--ay) - 3px);
+  left: calc(50% + var(--ax) - 3px);
+  pointer-events: none;
+}
+.pin.devicePin:before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--distance);
+  height: 1px;
+  background: #ffe1d4;
+  transform: rotate(var(--angle));
+  transform-origin: left center;
+  pointer-events: none;
+  clip-path: inset(0 0 0 13px);
+}
+#recordContent .stamp {
+  font-size: 12px;
+  color: #aeb1bb;
+  white-space: normal;
+}
+#recordContent section {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+  white-space: pre-wrap;
+}
+#recordContent h3 {
+  font-size: 15px;
+  margin: 0 0 7px;
+  color: #faf9f7;
+}
+#recordContent .highlight {
+  color: #ffc3ac;
+  font-variant-numeric: tabular-nums;
+  margin-top: 8px;
+  font-weight: 550;
+}
+#recordDialog .dialog-actions {
+  position: sticky;
+  bottom: -24px;
+  background: #212329;
+  padding-bottom: 14px;
+  margin-bottom: -10px;
+}
+#deviceInfo {
+  color: #fac3ac;
+}
+@media (max-width: 800px) {
+  #recordDialog .dialog-actions {
+    bottom: -16px;
+  }
+  #recordContent {
+    font-size: 13px;
+  }
+}

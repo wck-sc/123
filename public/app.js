@@ -2,20 +2,15 @@ import { Studio } from './scene.js'
 import { sizes, clamp } from './geometry.js'
 import { photos } from './photos.js'
 import { setupEditor } from './editor.js'
+import { kind } from './rooms.js'
+import { roles } from './planner.js'
+import { fresh, listen, putNeed, targets, zoneTypes, measureLine } from './interview.js'
 const $ = (id) => document.getElementById(id),
   BUDGETS = [80000, 100000, 120000, 140000, 168000]
-const categoriesByRoom = {
-  客厅: ['柜式空调', '挂式空调', '中央空调', '电视'],
-  厨房: ['冰箱', '微波炉', '油烟机', '燃气灶', '洗碗机', '蒸烤箱'],
-  卧室: ['挂式空调', '中央空调'],
-  卫生间: ['热水器', '浴霸', '智能马桶', '洗衣机', '烘干机'],
-  阳台: ['洗衣机', '烘干机', '洗烘套装', '电动晾衣架'],
-  玄关: [],
-}
+const survey = fresh()
 let budget = null,
   activeRoom = '全屋',
   layout = null,
-  floorImage = null,
   record = null,
   catalog = [],
   intents = [],
@@ -38,26 +33,11 @@ function budgetSet(n) {
     .querySelectorAll('[data-budget]')
     .forEach((b) => b.classList.toggle('active', Number(b.dataset.budget) === budget))
 }
-function categoryRoom(n) {
-  return /卧|书房|儿童|客房|老人/.test(n)
-    ? '卧室'
-    : /厨/.test(n)
-      ? '厨房'
-      : /卫|浴/.test(n)
-        ? '卫生间'
-        : /阳台/.test(n)
-          ? '阳台'
-          : /玄关|走廊|门厅/.test(n)
-            ? '玄关'
-            : '客厅'
-}
 function categoriesFor(n) {
-  return [...new Set([...categoriesByRoom[categoryRoom(n)], ...Object.keys(sizes)])]
+  return roles[kind(n)] || Object.keys(sizes)
 }
 function matchType(name, type) {
-  if (type === '其他家电') return true
   const patterns = {
-    微波炉: /微波炉/,
     柜式空调: /空调.*(?:柜机|立式|立柜)|柜式.*空调|KFR-\d+LW/i,
     挂式空调: /空调.*(?:挂机|壁挂)|壁挂.*空调|KFR-\d+GW/i,
     中央空调: /中央空调|多联机|风管机/,
@@ -175,6 +155,12 @@ function form() {
     install: $('install').value,
     budget,
     layout: layout ? { rooms: layout.rooms.map((x) => ({ name: x.name })) } : null,
+    needs: survey.needs,
+    zones: targets.map((category) => ({
+      category,
+      ...survey.zones[category],
+      size: measureLine(survey.zones[category]),
+    })),
     devices: intents.map(({ room, category, sku, name, positionName, install, mm, source, niche }) => ({
       room,
       category,
@@ -207,109 +193,117 @@ function detectFields(q) {
 }
 function textRecord() {
   const f = form(),
-    val = (x) => String(x || '待确认'),
     r = record || {},
-    rows = Array.isArray(r.rooms) ? r.rooms : []
-  const missing = Array.isArray(r.pending) ? r.pending : []
-  const facts = Array.isArray(r.facts) ? r.facts : []
-  const lines = [
-    '全屋家电客户需求诊断文档',
-    '供导购核验 · 非成交方案 / 非报价',
-    '整理时间：' + new Date().toLocaleString('zh-CN'),
+    val = (x) => x || '待确认'
+  let lines = [
+    '全屋大家电 · 导购需求单',
+    new Date().toLocaleDateString('zh-CN') + '  |  请导购与客户逐项核对，再选品',
     '',
-    '一、基础房屋信息',
-    '所在城市：' + val(f.city || r.city),
-    '房屋户型：' + val(f.house || r.house),
-    '装修阶段：' + val(f.phase || r.phase),
-    '预算：' + (budget ? budget / 10000 + '万元' : val(r.budget)),
-    '安装偏好：' + val(f.install || r.install),
-    '家庭成员与使用习惯：' + val(r.family),
-    '品牌、功能及偏好：' + val(r.preference),
-    '户型图：' +
+    '01   家庭与房屋',
+    '家庭成员  ' + val(survey.family || r.family),
+    '城市  ' + val(f.city || r.city) + '    户型  ' + val(f.house || r.house),
+    '装修阶段  ' + val(f.phase || r.phase) + '    安装偏好  ' + val(f.install || r.install),
+    '预算  ' + (budget ? budget / 10000 + '万元' : val(r.budget)),
+    '图纸  ' +
       (layout
-        ? '图纸分区（待核验）：' +
-          layout.rooms.map((x) => x.name).join('、') +
-          (layout.calibrated ? ' · 已按标尺换算' : ' · 比例待校准')
-        : floorImage
-          ? '已上传、未完成识别'
-          : '未上传'),
+        ? layout.rooms.map((x) => x.name).join('、') +
+          (layout.calibrated ? '（已按标尺换算）' : '（未校准）')
+        : '尚未导入，样板间仅示意'),
     '',
-    '二、分空间大家电需求',
+    '02   预留净尺寸 · 宽 × 深 × 高',
   ]
-  for (let n of [
-    ...new Set([
-      ...(layout ? roomNames().slice(1) : []),
-      ...rows.map((x) => x.room),
-      ...intents.map((x) => x.room),
-      ...(!layout && !rows.length && !intents.length ? ['空间待确认'] : []),
-    ]),
-  ]) {
-    const roomRows = rows.filter((x) => x.room === n),
-      chosen = intents.filter((x) => x.room === n)
-    lines.push(n + '：')
-    if (!roomRows.length && !chosen.length) lines.push('  待确认（不代表客户不需要）')
-    for (let x of roomRows)
+  for (let cat of targets) {
+    const z = survey.zones[cat]
+    lines.push(
+      cat + '位 · ' + (z.room || '位置待确认') + '    ' + measureLine(z),
+      '  ' + (z.detail || '安装条件待核对'),
+    )
+  }
+  lines.push(
+    '  冰箱请复测门体开启、插座与散热距离。',
+    '  洗衣机请复测台下净高、开门距离、上下水和电源。',
+    '',
+    '03   客户填写与对话提取',
+  )
+  if (!survey.needs.length) lines.push('暂无明确的品类选择')
+  for (const n of survey.needs)
+    lines.push(
+      n.room +
+        ' · ' +
+        n.category +
+        '    ' +
+        n.status +
+        (n.note ? '    ' + n.note : '') +
+        '（' +
+        n.source +
+        '）',
+    )
+  const more = (r.rooms || []).filter(
+    (x) => !survey.needs.some((n) => n.room === x.room && n.category === x.category),
+  )
+  lines.push('', '04   需求线索 · 请先向客户确认')
+  let clues = [
+    ...survey.clues,
+    ...(r.facts || []),
+    ...more.map((x) =>
+      [x.room, x.category, x.need, x.quantity, x.position, x.install, x.size, x.preference]
+        .filter((v) => v && v !== '待确认')
+        .join(' · '),
+    ),
+    r.preference,
+  ].filter((x) => x && x !== '待确认')
+  lines.push(...(clues.length ? clues : ['常用房间、已有设备、使用频率及功能偏好待了解。']))
+  if (intents.length) {
+    lines.push('', '客户自主试放 · 仅供核对')
+    for (let x of intents) {
+      const trial = x.only
+        ? '只存参数'
+        : scene.failed.includes(x) || !roomNames().includes(x.room)
+          ? '当前无法放置'
+          : x.positionName
       lines.push(
-        '  ' +
-          val(x.category) +
-          '｜需求：' +
-          val(x.need) +
-          '｜数量：' +
-          val(x.quantity) +
-          '｜位置：' +
-          val(x.position) +
-          '｜安装：' +
-          val(x.install) +
-          '｜尺寸：' +
-          val(x.size) +
-          '｜偏好：' +
-          val(x.preference),
+        [
+          x.room,
+          x.category,
+          x.sku ? 'SKU ' + x.sku + ' ' + x.name : '',
+          trial,
+          x.install,
+          '机身 ' + x.mm.join(' × ') + ' mm（' + x.source + '）',
+        ]
+          .filter(Boolean)
+          .join(' · '),
       )
-    for (let x of chosen)
-      lines.push(
-        '  客户已点选：' +
-          x.category +
-          (x.sku ? ' / SKU ' + x.sku + ' / ' + x.name : ' / 型号待确认') +
-          '｜摆放意向：' +
-          val(x.positionName) +
-          '｜安装意向：' +
-          val(x.install) +
-          '｜宽×深×高：' +
-          x.mm.join(' × ') +
-          ' mm（' +
-          x.source +
-          '）' +
-          (x.niche ? '｜预留：' + x.niche.join(' × ') + ' mm' : '') +
-          '｜' +
-          (x.only
-            ? '仅记录，未摆放'
-            : scene.failed.includes(x) || !roomNames().includes(x.room)
-              ? '当前图纸无法放置'
-              : '已试放，需现场复核'),
-      )
+      if (x.niche)
+        lines.push(
+          '  对照预留位 ' +
+            measureLine({ mm: x.niche }) +
+            '，' +
+            x.niche
+              .map((v, i) =>
+                !v
+                  ? '宽深高'[i] + '待测'
+                  : '宽深高'[i] + (v < x.mm[i] ? '差 ' : '余 ') + Math.abs(v - x.mm[i]) + ' mm',
+              )
+              .join('，'),
+        )
+    }
   }
   lines.push(
     '',
-    '三、其他已陈述信息',
-    ...(facts.length ? facts.map((x) => '  • ' + x) : ['  待整理']),
+    '05   导购待核对',
+    ...(r.pending || []),
+    ...reportWarnings().filter((x) => !x.includes('示意机身')),
+    '核实各房间新增与保留的设备、数量及位置。确认烟道、空调外机位及晾衣架的固定点和电源。',
+    '所有模型自动摆放的设备均为示意。请按现场实测、产品说明及安装要求复核。',
     '',
-    '四、导购待核验事项',
-    ...(missing.length
-      ? missing.map((x) => '  • ' + x)
-      : ['  • 各空间是否确需对应品类、数量、摆放位置及安装方式']),
-    '  • 复核橱柜开孔、进深、散热、门洞、上下水、电源、排烟、空调外机及晾衣架承重。',
-    '  • 对照客户确认的真实需求核验型号、价格、库存、配送及安装，不直接以概念图成交。',
-    '',
-    '五、客户原始需求记录（便于复核）',
-    ...(statements.length ? statements.map((s, i) => i + 1 + '. ' + s) : ['尚未输入对话需求。']),
-    '',
-    '备注：样板房中的默认家电不代表客户选择；AI提取信息以客户和导购核验为准。' +
-      (!record ? ' 当前仅导出表单、选择记录和原始陈述，尚未完成AI整理。' : ''),
+    '06   客户原话',
+    ...(statements.length ? statements.map((s, i) => i + 1 + '. ' + s) : ['暂无对话记录']),
   )
   return lines.join('\n')
 }
+
 function openRecord() {
-  $('recordContent').textContent = textRecord()
+  $('recordContent').innerHTML = recordMarkup()
   if (!$('recordDialog').open) $('recordDialog').showModal()
 }
 async function copyText() {
@@ -331,18 +325,48 @@ const esc = (s) =>
     /[&<>"']/g,
     (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x],
   )
+function recordMarkup() {
+  const [header, ...parts] = textRecord().split(/\n\n(?=0[1-6]   |客户自主试放)/)
+  const time = header.split('\n')[1]
+  return (
+    '<div class="stamp">' +
+    esc(time) +
+    '</div>' +
+    parts
+      .map((part) => {
+        const [title, ...lines] = part.split('\n')
+        return (
+          '<section><h3>' +
+          esc(title) +
+          '</h3>' +
+          lines
+            .map(
+              (line) =>
+                '<div class="' +
+                (line.startsWith('冰箱位 ·') || line.startsWith('洗衣机位 ·') ? 'highlight' : '') +
+                '">' +
+                esc(line.trim()) +
+                '</div>',
+            )
+            .join('') +
+          '</section>'
+        )
+      })
+      .join('')
+  )
+}
 function documentHTML() {
   return (
-    '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>全屋家电客户需求诊断文档</title><style>body{font-family:"Microsoft YaHei",sans-serif;max-width:850px;margin:36px auto;color:#222;padding:20px}h1{font-size:26px;color:#34302b}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.85 "Microsoft YaHei",sans-serif}@media print{body{margin:0;padding:0}}</style><h1>京东 · 全屋家电需求诊断</h1><pre>' +
-    esc(textRecord()) +
-    '</pre></html>'
+    '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>全屋大家电导购需求单</title><style>body{font:14px/1.68 "Microsoft YaHei",sans-serif;max-width:820px;margin:26px auto;color:#303440;padding:18px;overflow-wrap:anywhere}small{color:#bc3a33;font-size:15px;font-weight:700}h1{font-size:25px;margin:4px 0}.stamp{font-size:13px;color:#666}section{margin:20px 0 0;break-inside:avoid}h3{font-size:16px;white-space:pre;color:#353742;margin:0 0 9px;border-bottom:1px solid #dedfe2;padding-bottom:6px}.highlight{margin:6px 0 0;color:#ab342d;font-weight:bold}div{white-space:pre-wrap;font-variant-numeric:tabular-nums}@media print{body{margin:0;padding:0;font-size:12px}section{margin-top:12px}}</style><body><small>京东家电</small><h1>全屋大家电 · 导购需求单</h1>' +
+    recordMarkup() +
+    '</body></html>'
   )
 }
 function exportDoc() {
   const blob = new Blob([documentHTML()], { type: 'text/html;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = '全屋家电客户需求诊断_' + new Date().toISOString().slice(0, 10) + '.html'
+  a.download = '全屋大家电导购需求单_' + new Date().toISOString().slice(0, 10) + '.html'
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
   toast('已生成需求文档（可在浏览器或 Word 中打开）')
@@ -402,6 +426,13 @@ function sync() {
   const r = scene.room,
     space = scene.world,
     area = r?.area || space.rooms.reduce((s, a) => s + a.area, 0)
+  updateGaps()
+  $('compare').hidden = !layout
+  const issues = reportWarnings()
+  $('basis').lastChild.textContent = issues.length
+    ? '建模依据 · ' + issues.length + ' 项待核对'
+    : '建模依据'
+  $('basis').classList.toggle('issue', !!issues.length)
   $('roomTitle').textContent = r?.name || '全屋视图'
   $('meta').textContent =
     (space.sample ? '样板间 · ' + (!r ? '三室一厅 · ' : '') : '我的户型 · ') +
@@ -420,16 +451,17 @@ function sync() {
   $('context').hidden = !r
   $('context').replaceChildren()
   if (r) {
-    $('context').append(el('div', r.name + ' · 可选家电'))
+    $('context').append(el('div', r.name + ' · 点选记录需求'))
     for (let item of intents.filter((i) => i.room === r.name && !i.only))
       $('context').append(
         el('small', item.category + ' · ' + item.mm.join(' × ') + ' mm · ' + item.source, 'dims'),
       )
-    for (let c of categoriesFor(r.name).slice(0, 4))
+    for (let c of categoriesFor(r.name).slice(0, 5))
       $('context').append(button(c, () => openAppliance(r.name, c)))
   }
-  $('count').textContent = intents.length
-  $('count').classList.toggle('nonzero', intents.length > 0)
+  const count = new Set([...survey.needs, ...intents].map((n) => n.room + '|' + n.category)).size
+  $('count').textContent = count
+  $('count').classList.toggle('nonzero', count > 0)
   $('arrows').hidden = scene.view !== 'inside'
   const touch = matchMedia('(pointer:coarse)').matches
   $('viewHint').textContent =
@@ -444,16 +476,17 @@ function sync() {
     all('[data-' + k + ']').forEach((b) => b.classList.toggle('active', b.dataset[k] === scene[k]))
 }
 function updateItems() {
+  setOptions()
   scene.setItems(intents.filter((i) => !i.only))
   sync()
   record = null
 }
-function applyLayout(plan, img) {
+function applyLayout(plan) {
   layout = plan
-  floorImage = img
   activeRoom = '全屋'
   scene.view = 'orbit'
   scene.mode = 'home'
+  setOptions()
   scene.setLayout(plan)
   if (plan)
     layout.rooms = scene.world.rooms.map((r) => ({
@@ -475,6 +508,7 @@ function applyLayout(plan, img) {
         '。' +
         (plan.calibrated ? '已按标尺换算，请复核现场尺寸。' : '比例尚未校准，试放仅供参考。')
       : '已恢复样板间。') +
+      (plan ? ' 大家电已按房间试放，仅作示意。' + reportWarnings().join('。') : '') +
       (missing.length
         ? ' 以下需求保留在清单中，需重新核对位置：' + missing.map((i) => i.room + i.category).join('、')
         : ''),
@@ -486,6 +520,237 @@ function expand() {
   $('expand').title = state ? '退出全屏' : '全屏查看'
   $('expand').classList.toggle('off', state)
 }
+let editing = '冰箱',
+  draft
+function updateGaps() {
+  for (let [i, cat] of targets.entries()) {
+    const zone = survey.zones[cat],
+      field = $(i ? 'washGap' : 'coldGap')
+    field.textContent = zone.mm.some(Boolean) ? zone.mm.map((n) => n || '—').join(' × ') : '待测量'
+    field.classList.toggle('measured', zone.mm.some(Boolean))
+  }
+}
+function renderGap(c) {
+  editing = c
+  const z = draft[c],
+    sel = $('gapRoom')
+  all('[data-gap]').forEach((b) => b.classList.toggle('active', b.dataset.gap === c))
+  sel.replaceChildren(new Option('位置待确认', ''))
+  const names = roomNames()
+    .slice(1)
+    .filter((n) => zoneTypes[c].includes(kind(n)))
+  for (let name of new Set(
+    [...names, ...zoneTypes[c].filter((t) => !names.some((n) => kind(n) === t)), z.room].filter(Boolean),
+  ))
+    sel.add(new Option(name + (names.includes(name) ? '' : ' · 图中未标出'), name))
+  sel.value = z.room
+  inputs('gapFields').forEach((a, i) => (a.value = z.mm[i] || ''))
+  $('gapNotes').value = z.detail
+  $('gapNotes').placeholder = c === '冰箱' ? '例如，平嵌，左侧靠墙' : '例如，叠放，右侧有进水口'
+  $('gapHelp').textContent =
+    c === '冰箱'
+      ? '量柜体内侧最窄处。净深要扣除背板、插座与突出的管线，再核对开门角度和厂家散热要求。'
+      : '量洗衣柜内部和台面下方的净空，留意龙头、排水管、插座与前方开门空间。叠放时需核对连接件高度。'
+}
+function openGaps(c) {
+  draft = structuredClone(survey.zones)
+  renderGap(c)
+  $('measureDialog').showModal()
+}
+function readGap() {
+  const mm = values('gapFields').map((v) => v || null)
+  if (inputs('gapFields').some((n) => !n.validity.valid || (n.value !== '' && Number(n.value) < 100))) {
+    toast('请输入 100 至 6000 之间的整毫米数，未量可留空。')
+    return false
+  }
+  draft[editing] = { room: $('gapRoom').value, detail: $('gapNotes').value.trim(), mm }
+  return true
+}
+function setOptions() {
+  for (const i of intents) if (targets.includes(i.category)) i.niche = measuredNiche(i.category, i.room)
+
+  const excluded = survey.needs.filter((n) => n.status === '不需要').map((n) => n.room + '|' + n.category)
+  const chosen = (c) =>
+    survey.zones[c].room ||
+    survey.needs.find((n) => n.category === c && n.status === '需要' && zoneTypes[c].includes(kind(n.room)))
+      ?.room
+  scene.options = {
+    excluded,
+    laundry: chosen('洗衣机'),
+    fridge: chosen('冰箱'),
+    noWasher: excluded.includes('位置待确认|洗衣机'),
+  }
+}
+function reportWarnings() {
+  const issues = [...scene.missing.map((n) => n + ' 暂无合适位置')]
+  for (let state of scene.arranged.values())
+    for (let a of state.placed) {
+      const { category, room, mm } = a.item
+      const niche = measuredNiche(category, room)
+      if (!niche) continue
+      const gaps = niche
+        .map((n, i) => (n && n < mm[i] ? '宽深高'[i] + '差 ' + (mm[i] - n) + ' mm' : ''))
+        .filter(Boolean)
+      if (gaps.length)
+        issues.push(
+          room + ' · ' + category + (a.demo ? '示意机身' : '试放机身') + '超出预留位，' + gaps.join('，'),
+        )
+    }
+  for (const cat of targets) {
+    const name = survey.zones[cat].room
+    if (name && !roomNames().includes(name)) issues.push(name + ' · ' + cat + ' 的位置未在图中找到')
+    if (name && intents.some((i) => i.category === cat && !i.only && i.room !== name))
+      issues.push(cat + ' 试放位置与预留位不一致')
+  }
+  const names = scene.world.rooms.filter((r) => kind(r.name) === '未命名').map((r) => r.name)
+  if (names.length) issues.push(names.join('、') + ' 用途待确认')
+  if (layout?.inferredNames?.length) issues.push('客厅位置为推测，请对照原图')
+  return issues
+}
+function openBasis() {
+  const world = scene.world,
+    allHoles = world.walls.flatMap((w) => w.holes),
+    steps = $('modelSteps')
+  const nr = world.rooms.length,
+    shared = world.walls.filter((w) => w.names.length > 1).length
+  const n = [...scene.arranged.values()].reduce((s, a) => s + a.placed.length, 0)
+  steps.replaceChildren()
+  const details = [
+    [
+      '读图分区',
+      (layout ? '使用原图上的分区轮廓' : '使用内置样板间') +
+        '，共 ' +
+        nr +
+        ' 个空间。' +
+        (world.rooms.some((r) => kind(r.name) === '客厅') ? '已标出客厅。' : '未标出客厅。'),
+    ],
+    [
+      '标尺换算',
+      (world.sample
+        ? '样板间预设比例'
+        : world.calibrated
+          ? '原图每像素对应 ' + (layout.scale * 1000).toFixed(2) + ' mm'
+          : '未校准，按图纸长边约 11.8 m 估算') +
+        '，层高 ' +
+        Math.round(world.height * 1000) +
+        ' mm。',
+    ],
+    [
+      '共墙与门窗',
+      '相邻轮廓合并为 ' +
+        shared +
+        ' 段共墙，保留 ' +
+        allHoles.filter((o) => o.type === 'door').length +
+        ' 个门洞和 ' +
+        allHoles.filter((o) => o.type === 'window').length +
+        ' 扇窗。',
+    ],
+    [
+      '大家电试放',
+      '按房间检查墙面、开口与占地，已放入 ' +
+        n +
+        ' 件。烟灶对齐，晾衣架沿顶面找位置。上下水、烟道和电源需现场确认。',
+    ],
+  ]
+  for (const [i, [title, desc]] of details.entries()) {
+    const row = el('div')
+    row.append(el('b', '0' + (i + 1) + '  ' + title), el('p', desc))
+    steps.append(row)
+  }
+  for (let issue of [...new Set([...world.warnings, ...reportWarnings()])])
+    steps.append(el('div', issue, 'notice'))
+  $('roomReport').replaceChildren()
+  for (let [name, s] of scene.arranged) {
+    let a = button('', () => {
+      $('basisDialog').close()
+      scene.mode = 'home'
+      scene.view = 'orbit'
+      setRoom(name)
+    })
+    a.append(
+      el('b', name),
+      el(
+        'span',
+        s.placed.map((p) => p.item.category + (p.demo ? '' : '（试放）')).join('、') || '暂无摆放',
+      ),
+      el('small', '↗'),
+    )
+    $('roomReport').append(a)
+  }
+  $('backOriginal').hidden = !layout
+  $('basisDialog').showModal()
+}
+function setupTools(edit) {
+  $('basis').onclick = openBasis
+  $('compare').onclick = edit
+  $('backOriginal').onclick = () => {
+    $('basisDialog').close()
+    edit()
+  }
+  $('deviceMap').onclick = () => {
+    $('basisDialog').close()
+    scene.mode = 'devices'
+    scene.view = 'orbit'
+    scene.hiddenLabels = false
+    $('toggleLabels').classList.remove('off')
+    setRoom('全屋')
+  }
+  dimInputs('gapFields')
+  inputs('gapFields').forEach((a) => {
+    a.min = 100
+    a.max = 6000
+    a.oninput = null
+    a.placeholder = '待测'
+  })
+  $('library').onclick = () => openGaps(survey.focus || '冰箱')
+  all('[data-zone]').forEach((b) => (b.onclick = () => openGaps(b.dataset.zone)))
+  all('[data-gap]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        if (readGap()) renderGap(b.dataset.gap)
+      }),
+  )
+  $('gapReset').onclick = () => {
+    draft[editing] = fresh().zones[editing]
+    renderGap(editing)
+  }
+  $('gapSave').onclick = () => {
+    if (!readGap()) return
+    survey.zones = draft
+    survey.focus = editing
+    $('measureDialog').close()
+    updateItems()
+    if ($('applianceDialog').open && targets.includes(category)) {
+      const niche = measuredNiche(category, $('productRoom').value)
+      inputs('nicheFields').forEach((a, i) => (a.value = niche?.[i] || ''))
+      $('niche').open = !!niche
+      checkSize()
+    }
+    toast('预留位已保存。' + reportWarnings().join('。'))
+  }
+  $('toGap').onclick = () => openGaps(category)
+  $('saveNeed').onclick = () => {
+    const room = $('productRoom').value,
+      status = $('needState').value
+    putNeed(survey, { room, category, status, note: $('needNote').value.trim(), source: '本人填写' })
+    if (status === '不需要') intents = intents.filter((i) => i.category !== category || i.room !== room)
+    if (status === '需要' && targets.includes(category)) survey.zones[category].room = room
+    $('applianceDialog').close()
+    updateItems()
+    toast(room + ' · ' + category + ' 已记为“' + status + '”')
+  }
+  $('deleteNeed').onclick = () => {
+    survey.needs = survey.needs.filter((n) => n.room !== $('productRoom').value || n.category !== category)
+    $('applianceDialog').close()
+    updateItems()
+    toast('已移除记录')
+  }
+}
+function measuredNiche(c, room) {
+  const z = survey.zones[c]
+  return z && (!z.room || z.room === room) && z.mm.some(Boolean) ? z.mm : null
+}
+
 function inputs(id) {
   return all('#' + id + ' input')
 }
@@ -554,11 +819,13 @@ function checkSize() {
     mm = item.mm
   $('percent').textContent = item.offset + '%'
   $('sizeSource').textContent = specSource
-  const good = mm.concat(item.niche || []).every((n) => Number.isInteger(n) && n > 0 && n <= 12000)
-  if (!good) errors.push('请填完整的宽、深、高，单位为毫米（1–12000）。')
+  const good =
+    mm.every((n) => Number.isInteger(n) && n > 0 && n <= 12000) &&
+    inputs('nicheFields').every((a) => !a.validity.badInput && (!a.value || a.validity.valid))
+  if (!good) errors.push('请填写机身宽、深、高，使用 1 至 12000 的整毫米数。预留尺寸可以留空。')
   const result = good ? scene.check(item) : null
   if (item.niche && good) {
-    let left = item.niche.map((v, i) => v - mm[i])
+    let left = item.niche.map((v, i) => (v ? v - mm[i] : '待测'))
     if (left.some((v) => v < 0))
       errors.push(
         '预留空间不足：' +
@@ -579,7 +846,11 @@ function checkSize() {
     ...errors,
     ...warn,
     ...(!errors.length
-      ? ['试放位置在墙面 ' + result.percent + '% 处。需核对开门、散热、管线及安装余量。']
+      ? [
+          category === '电动晾衣架'
+            ? '吊装示意，请核实顶面承重、电源与升降净空。'
+            : '试放位置在墙面 ' + result.percent + '% 处。需核对开门、散热、管线及安装余量。',
+        ]
       : []),
   ].join(' ')
   $('fit').classList.toggle('warn', !!errors.length)
@@ -619,14 +890,14 @@ function renderProductResults() {
   root.replaceChildren()
   if (!category) return
   let q = $('productSearch').value.trim().toLowerCase().split(/\s+/)
+  if (!q.some((s) => s.length >= 4 && /\d/.test(s))) return
   const list = catalog
     .filter(
       (p) =>
         matchType(p.name, category) && q.every((s) => (p.sku + ' ' + p.name).toLowerCase().includes(s)),
     )
     .sort((a, b) => Number(!!photos[b.sku]) - Number(!!photos[a.sku]))
-  if (!list.length)
-    root.append(el('p', '该品类暂无匹配结果，可切换“其他家电”搜索全部商品，或直接填写尺寸并上传照片。'))
+  if (!list.length) root.append(el('p', '未找到匹配项，可以自行填写机身尺寸并上传正面照片。'))
   for (let p of list.slice(0, 80)) {
     let active = product?.sku === p.sku,
       row = el('div', '', 'product-item' + (active ? ' active' : '')),
@@ -694,6 +965,22 @@ async function chooseProduct(p) {
 function selectCategory(c) {
   category = c
   const room = $('productRoom').value
+  const need = survey.needs.find((n) => n.room === room && n.category === c)
+  $('needState').value = need?.status || '待确认'
+  $('needNote').value = need?.note || ''
+  $('deleteNeed').hidden = !need
+  $('toGap').hidden = !targets.includes(c)
+  const example = scene.arranged.get(room)?.placed.find((v) => v.item.category === c)
+  const gap = measuredNiche(c, room)
+  const gapInfo = gap ? ' · 预留 ' + measureLine({ mm: gap }) : ''
+  const details = example
+    ? (example.demo ? '示意机身 ' : '试放机身 ') + example.item.mm.join(' × ') + ' mm' + gapInfo
+    : ''
+  const notice = reportWarnings().find((s) => s.startsWith(room + ' · ' + c))
+  $('deviceInfo').textContent = [details, notice].filter(Boolean).join('。')
+  $('deviceInfo').hidden = !$('deviceInfo').textContent
+  $('testFit').open = false
+  $('placement').parentElement.hidden = c === '电动晾衣架'
   pending = intents.find((i) => i.room === room && i.category === c)
   product = pending?.sku ? catalog.find((p) => p.sku === pending.sku) || pending : null
   photo = pending?.photo || null
@@ -711,7 +998,8 @@ function selectCategory(c) {
   for (let cat of categoriesFor(room)) {
     types.append(
       button(
-        cat + (intents.some((i) => i.room === room && i.category === cat) ? ' ✓' : ''),
+        cat +
+          ([...survey.needs, ...intents].some((i) => i.room === room && i.category === cat) ? ' ✓' : ''),
         () => selectCategory(cat),
         cat === c ? 'active' : '',
       ),
@@ -719,22 +1007,23 @@ function selectCategory(c) {
   }
   if (!c) return
   $('productResults').scrollTop = 0
-  setSize(pending?.mm || sizes[c], pending?.source || '品类估算', pending?.niche || null, pending?.axes)
+  setSize(
+    pending?.mm || sizes[c],
+    pending?.source || '品类估算',
+    measuredNiche(c, room) || pending?.niche || null,
+    pending?.axes,
+  )
   renderProductResults()
   renderPhoto()
 }
-function openAppliance(r = activeRoom, c = null, q = '') {
+function openAppliance(r = activeRoom, c = null) {
   const sel = $('productRoom')
   sel.replaceChildren()
   for (let n of roomNames().slice(1)) sel.add(new Option(n, n))
   sel.value =
     roomNames().includes(r) && r !== '全屋' ? r : roomNames().includes('客厅') ? '客厅' : roomNames()[1]
-  $('applianceTitle').textContent = '家电库 · 选型试放'
-  selectCategory(c)
-  if (q) {
-    $('productSearch').value = q
-    renderProductResults()
-  }
+  $('applianceTitle').textContent = '房间需求'
+  selectCategory(c || categoriesFor(sel.value)[0])
   $('applianceDialog').showModal()
   $('applianceDialog').scrollTop = 0
 }
@@ -745,10 +1034,17 @@ function save(only = false) {
   if (!only) {
     let { nx, nz } = result.side
     item.positionName =
-      (Math.abs(nx) > Math.abs(nz) ? (nx > 0 ? '左侧' : '右侧') : nz > 0 ? '后侧' : '前侧') +
-      '靠墙 ' +
-      result.percent +
-      '%'
+      category === '电动晾衣架'
+        ? '顶面吊装'
+        : (Math.abs(nx) > Math.abs(nz) ? (nx > 0 ? '左侧' : '右侧') : nz > 0 ? '后侧' : '前侧') +
+          '靠墙 ' +
+          result.percent +
+          '%'
+  }
+  if (targets.includes(category) && item.niche) {
+    survey.zones[category].mm = item.niche.map((n) => n || null)
+    survey.zones[category].room = item.room
+    setOptions()
   }
   let i = intents.indexOf(pending)
   if (i >= 0) {
@@ -864,62 +1160,18 @@ function cropPhoto(src) {
   }
   img.src = src
 }
-function detect(q) {
-  let matched = catalog.find(
-    (p) => q.includes(p.sku) || (photos[p.sku] && q.toUpperCase().includes(photos[p.sku].model)),
-  )
-  if (!matched) {
-    const code = q.match(/[a-z][a-z0-9/_.-]{5,}/i)?.[0]
-    if (code && /\d/.test(code))
-      matched = catalog.find((p) => p.name.toLowerCase().includes(code.toLowerCase()))
-  }
-  const name = matched?.name || q
-  let category =
-    Object.keys(sizes).find((k) => k !== '其他家电' && matchType(name, k)) ||
-    (/空调/.test(name) ? '挂式空调' : /洗烘/.test(name) ? '洗烘套装' : matched ? '其他家电' : '')
-  let room =
-    roomNames()
-      .slice(1)
-      .find((n) => q.includes(n)) ||
-    (activeRoom !== '全屋'
-      ? activeRoom
-      : roomNames()
-          .slice(1)
-          .find((n) => categoriesByRoom[categoryRoom(n)].includes(category))) ||
-    roomNames()[1]
-  return { room, category, matched }
-}
-function localReply(q) {
-  const { category, room, matched } = detect(q)
-  if (matched)
-    return (
-      '目录里找到了 ' +
-      matched.name +
-      '。' +
-      (photos[matched.sku]
-        ? '有同型号的官网图和机身尺寸，可以直接试放。'
-        : '可以按 SKU 查找商品图，请先核实机身尺寸。')
-    )
-  if (category === '冰箱')
-    return '冰箱除了宽、深、高，还要给散热、插座和开门留空间。你准备做嵌入式，还是独立摆放？有预留位的尺寸吗？'
-  if (/洗衣|洗烘|烘干/.test(q))
-    return '可以先确定并排还是叠放，再核对上下水、电源和开门方向。你家洗烘区有多宽、多深？'
-  if (/空调/.test(q))
-    return '可以按房间分别看挂机、柜机和中央空调的位置。你家现在处于哪个装修阶段？有没有预留外机位？'
-  if (category)
-    return '已记下你的描述。可以打开' + room + '的' + category + '目录，选择型号，输入预留位尺寸后试放。'
-  return (
-    '已记入需求清单。' +
-    (budget ? '预算为 ' + budget / 1e4 + ' 万元。' : '') +
-    '你最想先看哪个房间、哪件家电？也可以输入具体型号或 SKU。'
-  )
-}
 async function send(text, finish = false) {
   if (busy) return
   const q = String(text || $('input').value).trim()
   if (!q && !finish) return
+  let reply = ''
   if (!finish) {
     detectFields(q)
+    const old = JSON.stringify(scene.options)
+    reply = listen(survey, q, layout?.rooms.map((r) => r.name) || [], activeRoom)
+    setOptions()
+    if (old !== JSON.stringify(scene.options)) scene.rebuild()
+    sync()
     statements.push(q)
     if (statements.length > 30) statements.shift()
     $('input').value = ''
@@ -931,7 +1183,7 @@ async function send(text, finish = false) {
   $('send').disabled = $('finish').disabled = true
   let { b } = message('正在整理…')
   try {
-    if (!online) b.textContent = localReply(q)
+    if (!online) b.textContent = reply
     else {
       let out = await api('chat', {
         ...form(),
@@ -947,20 +1199,11 @@ async function send(text, finish = false) {
       if (!finish) history.push({ role: 'user', content: q }, { role: 'assistant', content: out.answer })
     }
   } catch (e) {
-    b.textContent = '云端暂未完成请求，已保留原始需求。' + (finish ? '' : '\n' + localReply(q))
+    b.textContent = '云端暂未完成请求，已保留原始需求。' + (finish ? '' : '\n' + reply)
   } finally {
     busy = false
     $('send').disabled = $('finish').disabled = false
   }
-  let { category, room, matched } = detect(q)
-  if (category && !finish)
-    b.append(
-      el('br'),
-      button('查看' + room + ' · ' + (matched ? '匹配型号' : category) + ' ↗', () => {
-        openAppliance(room, category, matched?.sku)
-        if (matched) chooseProduct(matched)
-      }),
-    )
   $('messages').scrollTop = $('messages').scrollHeight
   if (finish) openRecord()
 }
@@ -980,6 +1223,7 @@ function init() {
     })
     .catch(() => ($('status').textContent = '本地模式'))
   const edit = setupEditor({ $, api, resizeImage, toast, applyLayout })
+  setupTools(edit)
   for (const id of ['upload', 'attach', 'editFloor'])
     $(id).onclick = () => {
       $('details').close()
@@ -1044,7 +1288,7 @@ function init() {
       $('showChat').hidden = true
     }
   })
-  for (let id of ['library', 'editRoom', 'addHere']) $(id).onclick = () => openAppliance()
+  for (let id of ['editRoom', 'addHere']) $(id).onclick = () => openAppliance()
   all('[data-budget]').forEach(
     (b) =>
       (b.onclick = () => {
@@ -1053,7 +1297,7 @@ function init() {
       }),
   )
   for (let id of ['house', 'city', 'phase', 'install']) $(id).onchange = () => (record = null)
-  $('productRoom').onchange = () => selectCategory(null)
+  $('productRoom').onchange = () => selectCategory(categoriesFor($('productRoom').value)[0])
   $('productSearch').oninput = renderProductResults
   $('attachPhoto').onclick = () => $('photoInput').click()
   $('photoInput').onchange = async (e) => {
@@ -1079,7 +1323,7 @@ function init() {
     intents = intents.filter((i) => i !== pending)
     updateItems()
     $('applianceDialog').close()
-    toast('已移除需求')
+    toast('已清除试放')
   }
   $('send').onclick = () => send()
   $('input').onkeydown = (e) => {

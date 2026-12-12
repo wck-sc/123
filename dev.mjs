@@ -47,12 +47,12 @@ createServer(async (req, res) => {
       res.writeHead(result.status, Object.fromEntries(result.headers))
       return res.end(Buffer.from(await result.arrayBuffer()))
     }
-    if (env.PREVIEW_PACKAGE && path === '/download-v11') {
+    if (env.PREVIEW_PACKAGE && path === '/download-v12') {
       const file = await readFile(env.PREVIEW_PACKAGE)
       return res
         .writeHead(200, {
           'Content-Type': 'application/zip',
-          'Content-Disposition': 'attachment; filename="JD-Home-V11-Cloudflare.zip"',
+          'Content-Disposition': 'attachment; filename="JD-Home-V12-Cloudflare.zip"',
           'Content-Length': file.length,
           'Cache-Control': 'no-store',
         })
@@ -64,7 +64,7 @@ createServer(async (req, res) => {
     if (env.PREVIEW_PACKAGE && file === resolve(dir, 'index.html')) {
       data = data
         .toString()
-        .replace('</nav>', '</nav><a id="bundle" download href="/download-v11">下载源码</a>')
+        .replace('</nav>', '</nav><a id="bundle" download href="/download-v12">下载源码</a>')
         .replace(
           '</head>',
           '<style>#bundle{color:#cdd1dc;font-size:13px;white-space:nowrap}#bundle:hover{color:white}@media(max-width:1050px){header .brand span,header .brand i{display:none}}@media(max-width:460px){#bundle{font-size:12px}.brand{gap:5px}.brand strong{font-size:15px}header .primary{font-size:12px;padding:8px}}@media(max-width:345px){.brand strong{display:none}}</style></head>',

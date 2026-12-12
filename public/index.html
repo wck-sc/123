@@ -4,14 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#151719" />
-    <title>京东家电 · 全屋智能选购</title>
+    <title>京东家电 · 全屋大家电需求助手</title>
     <link rel="icon" href="assets/jd.svg" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <header>
       <div class="brand">
-        <img alt="JD" src="assets/jd.svg" /><strong>京东家电</strong><i></i><span>智能选购</span>
+        <img alt="JD" src="assets/jd.svg" /><strong>京东家电</strong><i></i><span>需求助手</span>
       </div>
       <nav>
         <button id="homeTab" class="active">
@@ -35,12 +35,14 @@
         </button>
         <button id="library">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <rect width="7" height="7" x="3" y="3" rx="1" />
-            <rect width="7" height="7" x="14" y="3" rx="1" />
-            <rect width="7" height="7" x="14" y="14" rx="1" />
-            <rect width="7" height="7" x="3" y="14" rx="1" />
-          </svg>
-          家电库
+            <path
+              d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"
+            />
+            <path d="m14.5 12.5 2-2" />
+            <path d="m11.5 9.5 2-2" />
+            <path d="m8.5 6.5 2-2" />
+            <path d="m17.5 15.5 2-2" /></svg
+          >预留尺寸
         </button>
         <button id="openRecord">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -51,7 +53,7 @@
             <path d="M8 11h.01" />
             <path d="M8 16h.01" />
           </svg>
-          需求清单<span id="count">0</span>
+          导购需求单<span id="count">0</span>
         </button>
       </nav>
       <button class="primary" id="upload">
@@ -77,6 +79,17 @@
             </svg>
           </button>
           <div id="meta"></div>
+          <div class="traceLinks">
+            <button id="basis">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
+                />
+                <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
+                <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></svg
+              >建模依据</button
+            ><button id="compare" hidden>原图对照</button>
+          </div>
           <div id="rooms" hidden></div>
           <button id="backHome" hidden>
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -179,7 +192,7 @@
                 <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
                 <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
               </svg>
-              结构
+              隔墙
             </button>
             <button data-mode="devices">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -187,7 +200,7 @@
                 <path d="M5 10h14" />
                 <path d="M15 7v6" />
               </svg>
-              家电
+              大家电
             </button>
           </div>
           <div id="viewHint">拖动旋转 · 滚轮缩放 · 点击房间进入</div>
@@ -197,7 +210,7 @@
             <path d="M5 12h14" />
             <path d="M12 5v14" />
           </svg>
-          添加家电
+          记录需求
         </button>
         <div id="arrows" hidden>
           <button data-move="-1,0">
@@ -235,7 +248,7 @@
               <circle cx="4" cy="20" r="2" />
             </svg>
           </div>
-          <h1>AI 选购顾问</h1>
+          <h1>AI 需求顾问</h1>
           <small id="status">连接中</small
           ><button id="collapse" title="收起对话">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -247,23 +260,23 @@
         </div>
         <div id="messages" aria-live="polite">
           <div class="welcome">
-            <h2>你好，想给家里添点什么？</h2>
-            <p>可以上传户型图，也可以直接点选房间。告诉我你想买的家电，一起看看放在哪儿、尺寸合不合适。</p>
+            <h2>你家平时怎么用家电？</h2>
+            <p>我会根据生活习惯追问，帮你整理一份需求单。带给导购，就能逐项核对、选品。</p>
           </div>
           <div class="suggest">
-            <small>从这里开始</small>
-            <button data-prompt="帮我看看厨房适合放多大的冰箱">
+            <small>想从哪里开始？</small>
+            <button data-prompt="我想聊聊冰箱的储存和预留空间">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" />
                 <path d="M5 10h14" />
                 <path d="M15 7v6" />
               </svg>
-              厨房能放多大的冰箱？<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              冰箱的储存和预留空间<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M7 7h10v10" />
                 <path d="M7 17 17 7" />
               </svg>
             </button>
-            <button data-prompt="我想在阳台放洗衣机和烘干机">
+            <button data-prompt="我想了解洗衣机放阳台的条件">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M3 6h3" />
                 <path d="M17 6h.01" />
@@ -271,19 +284,19 @@
                 <circle cx="12" cy="13" r="5" />
                 <path d="M12 18a2.5 2.5 0 0 0 0-5 2.5 2.5 0 0 1 0-5" />
               </svg>
-              规划阳台洗烘区<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              阳台洗衣和晾晒习惯<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M7 7h10v10" />
                 <path d="M7 17 17 7" />
               </svg>
             </button>
-            <button data-prompt="帮我规划全屋空调">
+            <button data-prompt="我想了解不同房间的空调需求">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M18 17.5a2.5 2.5 0 1 1-4 2.03V12" />
                 <path d="M6 12H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
                 <path d="M6 8h12" />
                 <path d="M6.6 15.572A2 2 0 1 0 10 17v-5" />
               </svg>
-              怎么选全屋空调？<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              客厅和卧室的空调需求<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M7 7h10v10" />
                 <path d="M7 17 17 7" />
               </svg>
@@ -291,13 +304,34 @@
           </div>
         </div>
         <div id="context" hidden></div>
+        <section id="measures">
+          <div><b>重点预留位</b><small>净宽 × 深 × 高 · mm</small></div>
+          <button data-zone="冰箱">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" />
+              <path d="M5 10h14" />
+              <path d="M15 7v6" /></svg
+            ><span>冰箱位</span><strong id="coldGap">待测量</strong
+            ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+          </button>
+          <button data-zone="洗衣机">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6h3" />
+              <path d="M17 6h.01" />
+              <rect width="18" height="20" x="3" y="2" rx="2" />
+              <circle cx="12" cy="13" r="5" />
+              <path d="M12 18a2.5 2.5 0 0 0 0-5 2.5 2.5 0 0 1 0-5" /></svg
+            ><span>洗衣机位</span><strong id="washGap">待测量</strong
+            ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+          </button>
+        </section>
         <div class="chat-bottom">
           <div class="composer">
             <textarea
               id="input"
               rows="2"
               maxlength="1200"
-              placeholder="说说你的户型、预算或家电需求…"
+              placeholder="比如，三口人，每周买一次菜…"
             ></textarea>
             <div>
               <button id="attach" title="上传户型图">
@@ -313,7 +347,7 @@
                   <path d="M5 12h14" />
                   <path d="M12 5v14" />
                 </svg>
-                选家电
+                记需求
               </button>
               <button class="primary" id="send" aria-label="发送消息">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -324,7 +358,7 @@
             </div>
           </div>
           <div class="bottom-line">
-            <span>尺寸与安装条件需现场复核</span
+            <span>选品与安装由导购核实</span
             ><button id="finish">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -335,7 +369,7 @@
                 <path d="M16 13H8" />
                 <path d="M16 17H8" />
               </svg>
-              整理清单</button
+              整理给导购</button
             ><small id="usage" hidden></small>
           </div>
         </div>
@@ -349,7 +383,7 @@
           <path d="M22 4h-4" />
           <circle cx="4" cy="20" r="2" />
         </svg>
-        选购顾问
+        需求顾问
       </button>
     </main>
     <dialog id="details">
@@ -429,14 +463,16 @@
             <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
             <circle cx="9" cy="9" r="2" />
           </svg>
-          <b>选择户型图，或拖到这里</b><small>JPG / PNG / WebP · 最大 8 MB</small></button
-        ><button id="useExample">
-          用示例平面图体验识别
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 12h14" />
-            <path d="m12 5 7 7-7 7" />
-          </svg>
+          <b>选择户型图，或拖到这里</b><small>JPG / PNG / WebP · 最大 8 MB</small>
         </button>
+        <p class="sampleIntro">也可以用测试图体验识别</p>
+        <div class="examples">
+          <button id="useExample" data-example="example">
+            <img src="assets/example.png" alt="" />两居 · 独立阳台
+          </button>
+          <button data-example="open"><img src="assets/open.png" alt="" />三居 · 宽推拉门</button>
+          <button data-example="compact"><img src="assets/compact.png" alt="" />一居 · 无阳台</button>
+        </div>
       </div>
       <div id="editor" hidden>
         <div class="edit-grid">
@@ -464,14 +500,24 @@
               </button>
             </div>
             <canvas id="planEditor"></canvas>
+            <div id="livingCheck">
+              <span id="livingHint"></span>
+              <div class="bar">
+                <button id="assignLiving">将选区设为客厅</button><button id="drawLiving">补画客厅</button
+                ><button id="skipLiving">图中没有客厅</button>
+              </div>
+            </div>
+            <div class="bar" id="roomQuick"></div>
             <p id="editHint" class="note"></p>
           </div>
           <section>
             <div class="bar">
               <button id="replace">换图</button><button id="auto">重新分区</button
-              ><button id="clearShapes">清空轮廓</button>
+              ><button id="clearShapes">清空轮廓</button><button id="adjustTrace">增强墙线识别</button>
             </div>
             <div id="planRooms"></div>
+            <p id="roomCheck"></p>
+            <button id="nextUnnamed" hidden></button>
             <label class="field"
               >房间名称<input id="roomName" maxlength="14" list="roomOptions" placeholder="先选择一个房间"
             /></label>
@@ -520,74 +566,134 @@
         </div>
       </div>
     </dialog>
+    <dialog id="measureDialog">
+      <div class="dialog-head">
+        <div>
+          <h2>预留尺寸</h2>
+          <p>填写现场量到的空位，没量的项目可以留空。</p>
+        </div>
+        <button class="icon-button" data-close="measureDialog">×</button>
+      </div>
+      <div class="bar" id="gapTabs">
+        <button data-gap="冰箱">冰箱位</button><button data-gap="洗衣机">洗衣机位</button>
+      </div>
+      <label class="field">准备放在哪里<select id="gapRoom"></select></label>
+      <div class="subhead">预留净尺寸 <small>单位为毫米 · 1 cm = 10 mm</small></div>
+      <div class="triple" id="gapFields"></div>
+      <label class="field">安装条件与偏好<input id="gapNotes" maxlength="130" /></label>
+      <div class="notice" id="gapHelp"></div>
+      <div class="dialog-actions">
+        <button id="gapReset">清空本项</button><button class="primary" id="gapSave">保存预留位</button>
+      </div>
+    </dialog>
+    <dialog id="basisDialog">
+      <div class="dialog-head">
+        <div>
+          <h2>这套户型是怎样生成的</h2>
+          <p>点房间可查看家电位置。自动摆放仅作空间示意，不计入客户需求。</p>
+        </div>
+        <button class="icon-button" data-close="basisDialog">×</button>
+      </div>
+      <div id="modelSteps"></div>
+      <div id="roomReport"></div>
+      <div class="dialog-actions">
+        <button id="backOriginal">核对原图</button
+        ><button class="primary" id="deviceMap">查看大家电位置</button>
+      </div>
+    </dialog>
     <dialog id="applianceDialog">
       <div class="dialog-head">
         <div>
           <h2 id="applianceTitle">空间家电</h2>
-          <p>选择房间和品类，试放对应型号。</p>
+          <p>按房间记录是否需要添置，也可以备注已有设备。</p>
         </div>
         <button data-close="applianceDialog" class="icon-button">×</button>
       </div>
       <label class="field">空间<select id="productRoom"></select></label>
       <div id="productTypes" class="type-grid"></div>
       <div class="product-detail" id="productDetail" hidden>
-        <label class="field">搜索商品<input id="productSearch" placeholder="输入品牌、型号或 SKU" /></label>
-        <div id="productResults" class="product-results"></div>
-        <div class="photo-line">
-          <img id="productPhoto" hidden alt="所选产品实图" />
-          <div>
-            <b id="productChosen">未指定型号</b
-            ><small id="photoSource">可上传对应商品实图，图片保留在本次浏览器会话。</small
-            ><input id="photoInput" type="file" accept="image/jpeg,image/png,image/webp" hidden /><button
-              id="attachPhoto"
-            >
-              上传商品实图</button
-            ><button id="removePhoto" hidden>移除照片</button>
-          </div>
-        </div>
-        <div id="jdImages" hidden></div>
-        <div class="subhead">机身尺寸 <small>宽 × 深 × 高 · mm</small><span id="sizeSource"></span></div>
-        <div id="sizeFields" class="triple"></div>
-        <details id="niche">
-          <summary>核对预留空间（可选）</summary>
-          <div class="triple" id="nicheFields"></div>
-        </details>
-        <div class="form">
-          <label
-            >靠墙位置<select id="placement">
-              <option value="">自动寻找空位</option>
-              <option value="left">左侧靠墙</option>
-              <option value="right">右侧靠墙</option>
-              <option value="back">后侧靠墙</option>
-              <option value="front">前侧靠墙</option>
-            </select></label
-          ><label
-            >安装方式<select id="deviceInstall">
-              <option value="">待确认</option>
-              <option>嵌入式</option>
-              <option>独立摆放</option>
-              <option>壁挂 / 吊顶</option>
-              <option>待导购核验</option>
-            </select></label
-          >
-        </div>
-        <label class="slide"
-          >沿墙位置<input id="offset" type="range" min="0" max="100" value="50" /><output id="percent"
-            >50%</output
-          ></label
+        <p id="deviceInfo" class="notice"></p>
+        <label class="field"
+          >需求状态<select id="needState">
+            <option>待确认</option>
+            <option>需要</option>
+            <option>已有</option>
+            <option>不需要</option>
+          </select></label
         >
-        <div id="fit" aria-live="polite"></div>
-        <div class="dialog-actions">
-          <button id="recordOnly">仅记需求</button><button id="deleteIntent">移除此需求</button
-          ><button class="primary" id="saveIntent">放入房间</button>
+        <label class="field"
+          >使用习惯或安装限制<input
+            id="needNote"
+            maxlength="160"
+            placeholder="比如卧室怕吵，想保留现有挂机"
+        /></label>
+        <div class="bar" id="needButtons">
+          <button id="toGap">填写预留尺寸</button><button id="deleteNeed">移除记录</button
+          ><button class="primary" id="saveNeed">记入需求单</button>
         </div>
+        <details id="testFit">
+          <summary>已有具体型号？自行试放</summary>
+          <p>仅用于对照你指定的设备。机身参考值和预留位分别记录。</p>
+          <label class="field"
+            >查找已知型号或商品编号<input id="productSearch" placeholder="输入具体型号或 SKU"
+          /></label>
+          <div id="productResults" class="product-results"></div>
+          <div class="photo-line">
+            <img id="productPhoto" hidden alt="所选产品实图" />
+            <div>
+              <b id="productChosen">未指定型号</b
+              ><small id="photoSource">可上传对应商品实图，图片保留在本次浏览器会话。</small
+              ><input id="photoInput" type="file" accept="image/jpeg,image/png,image/webp" hidden /><button
+                id="attachPhoto"
+              >
+                上传商品实图</button
+              ><button id="removePhoto" hidden>移除照片</button>
+            </div>
+          </div>
+          <div id="jdImages" hidden></div>
+          <div class="subhead">机身尺寸 <small>宽 × 深 × 高 · mm</small><span id="sizeSource"></span></div>
+          <div id="sizeFields" class="triple"></div>
+          <details id="niche">
+            <summary>核对预留空间（可选）</summary>
+            <div class="triple" id="nicheFields"></div>
+          </details>
+          <div class="form">
+            <label
+              >靠墙位置<select id="placement">
+                <option value="">自动寻找空位</option>
+                <option value="left">左侧靠墙</option>
+                <option value="right">右侧靠墙</option>
+                <option value="back">后侧靠墙</option>
+                <option value="front">前侧靠墙</option>
+              </select></label
+            ><label
+              >安装方式<select id="deviceInstall">
+                <option value="">待确认</option>
+                <option>嵌入式</option>
+                <option>独立摆放</option>
+                <option>壁挂 / 吊顶</option>
+                <option>待导购核验</option>
+              </select></label
+            >
+          </div>
+          <label class="slide"
+            >沿墙位置<input id="offset" type="range" min="0" max="100" value="50" /><output id="percent"
+              >50%</output
+            ></label
+          >
+          <div id="fit" aria-live="polite"></div>
+          <div class="dialog-actions">
+            <button id="recordOnly">仅存试放参数</button><button id="deleteIntent">清除试放</button
+            ><button class="primary" id="saveIntent">放入房间</button>
+          </div>
+        </details>
       </div>
     </dialog>
     <dialog id="recordDialog">
       <div class="dialog-head">
         <div>
-          <h2>需求清单</h2>
-          <p>包含已选家电、摆放尺寸和待核验事项。</p>
+          <h2>导购需求单</h2>
+          <p>包含已记需求、摆放尺寸和待核验事项。</p>
         </div>
         <button class="icon-button" data-close="recordDialog">×</button>
       </div>
